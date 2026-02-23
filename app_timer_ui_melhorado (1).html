@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Protocolo</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+*{-webkit-tap-highlight-color:transparent;box-sizing:border-box;}
+body{margin:0;font-family:'Inter',sans-serif;background:#0f172a;color:#e2e8f0;display:flex;justify-content:center;align-items:center;min-height:100vh;min-height:-webkit-fill-available;}
+body.alarm{background:#020617}
+.app{width:100%;max-width:380px;padding:20px}
+.card{background:#111827;border-radius:24px;padding:40px 24px;min-height:560px;display:flex;flex-direction:column;justify-content:space-between;text-align:center}
+.step{color:#94a3b8;font-size:14px;margin-bottom:6px}
+.title{font-size:22px;font-weight:600}
+.sub{color:#64748b;margin-top:6px}
+.ring{width:180px;height:180px;margin:24px auto;position:relative}
+.ring svg{transform:rotate(-90deg)}
+.circle-bg{fill:none;stroke:#1e293b;stroke-width:10;}
+.circle{fill:none;stroke:#6366f1;stroke-width:10;stroke-linecap:round;transition:stroke-dashoffset 0.5s linear;}
+.time{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:36px;font-weight:700}
+.btn{width:72px;height:72px;border-radius:50%;background:#6366f1;border:none;display:flex;align-items:center;justify-content:center;margin:10px auto;cursor:pointer;-webkit-appearance:none;appearance:none;outline:none;}
+.btn svg{width:28px;height:28px;fill:white;pointer-events:none;flex-shrink:0;}
+.cta button{width:100%;padding:16px;border-radius:14px;border:none;background:#6366f1;color:white;font-size:16px;margin-top:12px;cursor:pointer;-webkit-appearance:none;appearance:none;outline:none;font-family:'Inter',sans-serif;}
+.alarm-box{display:none;margin-top:12px}
+.alarm-box button{width:100%;padding:18px;border-radius:16px;border:none;background:#ef4444;color:white;font-size:18px;font-weight:600;cursor:pointer;-webkit-appearance:none;appearance:none;outline:none;font-family:'Inter',sans-serif;}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="card">
+
+  <div>
+    <div class="step" id="step"></div>
+    <div class="title" id="title"></div>
+    <div class="sub" id="sub"></div>
+  </div>
+
+  <div>
+    <div class="ring" id="ringEl">
+      <svg width="180" height="180" viewBox="0 0 180 180">
+        <circle cx="90" cy="90" r="80" class="circle-bg"/>
+        <circle cx="90" cy="90" r="80" class="circle" id="circle"/>
+      </svg>
+      <div class="time" id="timer">00:00</div>
+    </div>
+
+    <button class="btn" id="btnToggle" onclick="toggle()">
+      <svg id="iconPlay" viewBox="0 0 24 24" width="28" height="28" style="fill:white;display:block;"><path d="M5 3l14 9-14 9z"/></svg>
+      <svg id="iconPause" viewBox="0 0 24 24" width="28" height="28" style="fill:white;display:none;"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
+    </button>
+
+    <div class="alarm-box" id="alarmBox">
+      <button onclick="pararAlarme()">Parar alarme</button>
+    </div>
+  </div>
+
+  <div class="cta">
+    <button id="cta" onclick="next()">Concluir etapa</button>
+  </div>
+
+</div>
+</div>
+
+<script>
+// ── Etapas ──────────────────────────────────────────────────────────────────
+var etapas = [
+  {t:"Utilização do dispositivo", s:"Utilizar o dispositivo por 5 min", tempo:300},
+  {t:"Ácido cítrico", s:"Colocar o dispositivo em ácido cítrico fora da boca (5 min)", tempo:300},
+  {t:"Utilização do dispositivo", s:"Utilizar o dispositivo por 30 min", tempo:1800},
+
+  {t:"Escovação", s:"Escovar o lado direito com dentifrício (15s)", tempo:15},
+  {t:"Manter dentifrício", s:"Manter o dentifrício na boca sem escovar (105s)", tempo:105},
+  {t:"Bochecho", s:"Fazer bochecho com enxaguatório (60s)", tempo:60},
+
+  {t:"Utilização do dispositivo", s:"Utilizar o dispositivo por 30 min", tempo:1800},
+  {t:"Ácido cítrico", s:"Colocar o dispositivo em ácido cítrico fora da boca (5 min)", tempo:300},
+  {t:"Utilização do dispositivo", s:"Utilizar o dispositivo por 30 min", tempo:1800},
+  {t:"Ácido cítrico", s:"Colocar o dispositivo em ácido cítrico fora da boca (5 min)", tempo:300},
+  {t:"Utilização do dispositivo", s:"Utilizar o dispositivo por 30 min", tempo:1800},
+  {t:"Ácido cítrico", s:"Colocar o dispositivo em ácido cítrico fora da boca (5 min)", tempo:300},
+  {t:"Utilização do dispositivo", s:"Utilizar o dispositivo por 30 min", tempo:1800},
+
+  {t:"Escovação", s:"Escovar o lado direito com dentifrício (15s)", tempo:15},
+  {t:"Manter dentifrício", s:"Manter o dentifrício na boca sem escovar (105s)", tempo:105},
+  {t:"Bochecho", s:"Fazer bochecho com enxaguatório (60s)", tempo:60},
+
+  {t:"Utilização do dispositivo", s:"Utilizar o dispositivo por 30 min", tempo:1800},
+  {t:"Armazenar", s:"Guardar o dispositivo até o dia seguinte", semTimer:true}
+];
+
+// ── State ────────────────────────────────────────────────────────────────────
+var i = 0, tempo = 0, total = 0, rodando = false, intervalo = null;
+var alarmando = false;
+var alarmIntervalo = null;
+
+// ── DOM refs ─────────────────────────────────────────────────────────────────
+var iconPlayEl  = document.getElementById('iconPlay');
+var iconPauseEl = document.getElementById('iconPause');
+var timerEl   = document.getElementById('timer');
+var titleEl   = document.getElementById('title');
+var subEl     = document.getElementById('sub');
+var stepEl    = document.getElementById('step');
+var ctaEl     = document.getElementById('cta');
+var alarmBox  = document.getElementById('alarmBox');
+var ringEl    = document.getElementById('ringEl');
+var btnToggle = document.getElementById('btnToggle');
+var circleEl  = document.getElementById('circle');
+
+// SVG ring circumference: 2 * π * r = 2 * 3.14159 * 80 ≈ 502.65
+var CIRCUM = 2 * Math.PI * 80;
+circleEl.style.strokeDasharray  = CIRCUM;
+circleEl.style.strokeDashoffset = 0;
+
+function showPlay() {
+  iconPlayEl.style.display  = 'block';
+  iconPauseEl.style.display = 'none';
+}
+function showPause() {
+  iconPlayEl.style.display  = 'none';
+  iconPauseEl.style.display = 'block';
+}
+showPlay();
+
+// ── Web Audio API (iOS-safe beep) ────────────────────────────────────────────
+var audioCtx = null;
+
+function getAudioCtx() {
+  if (!audioCtx) {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    } catch(e) {}
+  }
+  return audioCtx;
+}
+
+// Unlock AudioContext on first user gesture (required by iOS)
+function unlockAudio() {
+  var ctx = getAudioCtx();
+  if (ctx && ctx.state === 'suspended') {
+    ctx.resume();
+  }
+  // Play a silent buffer to fully unlock on iOS
+  if (ctx) {
+    try {
+      var buf = ctx.createBuffer(1, 1, 22050);
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch(e) {}
+  }
+}
+
+function beep(freq, duration, volume) {
+  var ctx = getAudioCtx();
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') ctx.resume();
+    var osc  = ctx.createOscillator();
+    var gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'sine';
+    osc.frequency.value = freq || 880;
+    gain.gain.setValueAtTime(volume || 0.6, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (duration || 0.4));
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + (duration || 0.4));
+  } catch(e) {}
+}
+
+function tocarAlarme() {
+  if (alarmando) return;
+  alarmando = true;
+  document.body.classList.add('alarm');
+  alarmBox.style.display = 'block';
+
+  // Beep pattern: three short beeps, repeat every 2 seconds
+  function beepar() {
+    if (!alarmando) return;
+    beep(880, 0.3, 0.7);
+    setTimeout(function(){ if(alarmando) beep(880, 0.3, 0.7); }, 400);
+    setTimeout(function(){ if(alarmando) beep(1100, 0.5, 0.8); }, 800);
+  }
+  beepar();
+  alarmIntervalo = setInterval(beepar, 2000);
+
+  // Vibration (Android only — iOS ignores silently)
+  try {
+    if (navigator.vibrate) navigator.vibrate([500, 200, 500, 200, 500]);
+  } catch(e) {}
+}
+
+function pararAlarme() {
+  alarmando = false;
+  if (alarmIntervalo) { clearInterval(alarmIntervalo); alarmIntervalo = null; }
+  try { if (navigator.vibrate) navigator.vibrate(0); } catch(e) {}
+  document.body.classList.remove('alarm');
+  alarmBox.style.display = 'none';
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+function pad2(n) {
+  return n < 10 ? '0' + n : '' + n;
+}
+
+function fmt(s) {
+  return Math.floor(s / 60) + ':' + pad2(s % 60);
+}
+
+function atualizarRing() {
+  timerEl.textContent = tempo > 0 ? fmt(tempo) : '00:00';
+  if (total > 0) {
+    var progress = tempo / total;
+    circleEl.style.strokeDashoffset = CIRCUM * (1 - progress);
+  } else {
+    circleEl.style.strokeDashoffset = 0;
+  }
+}
+
+// ── Toggle play/pause ────────────────────────────────────────────────────────
+function toggle() {
+  unlockAudio(); // unlock on every tap — safe to call multiple times
+
+  if (total === 0) return;
+
+  if (rodando) {
+    clearInterval(intervalo);
+    rodando = false;
+    showPlay();
+  } else {
+    rodando = true;
+    showPause();
+
+    intervalo = setInterval(function() {
+      if (tempo > 0) {
+        tempo--;
+        atualizarRing();
+      }
+      if (tempo <= 0) {
+        clearInterval(intervalo);
+        intervalo = null;
+        rodando = false;
+        showPlay();
+        tocarAlarme();
+      }
+    }, 1000);
+  }
+}
+
+// ── Render ───────────────────────────────────────────────────────────────────
+function render() {
+  pararAlarme();
+  if (intervalo) { clearInterval(intervalo); intervalo = null; }
+  rodando = false;
+  showPlay();
+
+  stepEl.textContent = 'Etapa ' + Math.min(i + 1, etapas.length) + ' de ' + etapas.length;
+
+  if (i >= etapas.length) {
+    titleEl.textContent = 'Protocolo concluído';
+    subEl.textContent   = '';
+    ringEl.style.display    = 'none';
+    btnToggle.style.display = 'none';
+    timerEl.textContent     = '';
+    ctaEl.textContent = 'Reiniciar';
+    ctaEl.onclick = reset;
+    return;
+  }
+
+  ctaEl.textContent = 'Concluir etapa';
+  ctaEl.onclick = next;
+
+  var e = etapas[i];
+  titleEl.textContent = e.t;
+  subEl.textContent   = e.s || '';
+
+  if (!e.semTimer) {
+    tempo = e.tempo;
+    total = e.tempo;
+    ringEl.style.display    = 'block';
+    btnToggle.style.display = 'flex';
+  } else {
+    tempo = 0;
+    total = 0;
+    ringEl.style.display    = 'none';
+    btnToggle.style.display = 'none';
+  }
+
+  atualizarRing();
+}
+
+function next()  { i++; render(); }
+function reset() { i = 0; render(); }
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+render();
+</script>
+</body>
+</html>
